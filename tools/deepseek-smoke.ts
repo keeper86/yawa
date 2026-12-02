@@ -1,13 +1,20 @@
 import { callLLM } from '../src/server/llm';
 
 async function main() {
-    const response = await callLLM('Reply with OK.');
+    const args = process.argv.slice(2);
+    const question = args.join(' ').trim();
+
+    if (args.length && !question) {
+        throw new Error('Provide a non-empty question.');
+    }
+
+    const response = await callLLM(question || 'Reply with OK.');
 
     if (!response.trim()) {
         throw new Error('The LLM returned an empty response.');
     }
 
-    console.log('LLM smoke test passed. The provider returned text.');
+    console.log(question ? response : 'LLM smoke test passed. The provider returned text.');
 }
 
 main().catch((error: unknown) => {
