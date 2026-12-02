@@ -97,6 +97,20 @@ npm run test:server     # integration tests against a throwaway Postgres (testco
 npm run test:e2e        # Playwright end-to-end tests
 ```
 
+## LLM interface
+
+Server code can import `callLLM` from `@/server/llm` and call it with a prompt. It returns the provider's response as text.
+
+```ts
+import { callLLM } from '@/server/llm';
+
+const response = await callLLM('Summarize this in one sentence: The meeting moved to Thursday.');
+```
+
+By default, the interface uses DeepSeek and reads `DEEPSEEK_API_KEY` from the server environment. To use another OpenAI-compatible provider, set `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` together.
+
+To run the manual smoke test, configure the provider in your local `.env` and run `npm run test:smoke:deepseek`. This sends a real request and runs separately from the automated test suite.
+
 ## Types
 
 This project uses strict TypeScript for all application and API code:
