@@ -108,6 +108,12 @@ By default, the interface uses DeepSeek and reads `DEEPSEEK_API_KEY` from the se
 
 To run the manual smoke test, configure the provider in your local `.env` and run `npm run test:smoke:deepseek`. This sends a real request and runs separately from the automated test suite.
 
+To ask your own question and print the model's answer, pass the question after `--`.
+
+```sh
+npm run test:smoke:deepseek -- "How can a team make code reviews more effective?"
+```
+
 ## Types
 
 This project uses strict TypeScript for all application and API code:
