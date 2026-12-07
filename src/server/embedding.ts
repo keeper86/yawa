@@ -89,7 +89,8 @@ const parseJson = async (response: Response): Promise<unknown> => {
 const requestEmbeddings = async (input: string | string[]): Promise<number[][]> => {
     const endpoint = resolveEndpoint(resolveBaseUrl());
     const expectedVectors = typeof input === 'string' ? 1 : input.length;
-    const signal = AbortSignal.timeout(EMBEDDING_TIMEOUT_MS);
+    // A batch performs more inference than a single input, especially on CPU.
+    const signal = AbortSignal.timeout(EMBEDDING_TIMEOUT_MS * expectedVectors);
     let status: number | undefined;
 
     try {

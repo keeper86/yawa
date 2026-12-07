@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { chunkMarkdown } from '../src/server/chunking';
-import { embedDocuments } from '../src/server/embedding';
+import { EMBEDDING_BATCH_SIZE, embedDocuments } from '../src/server/embedding';
 
 dotenv.config({ override: false, quiet: true });
 
@@ -33,7 +33,12 @@ async function main() {
 
     const markdown = await readFile(positionals[0], 'utf8');
     const chunks = await chunkMarkdown(markdown, Number(values['body-size']));
-    const embeddings = await embedDocuments(chunks.map((chunk) => chunk.content));
+    const embeddings: number[][] = [];
+    for (let start = 0; start < chunks.length; start += EMBEDDING_BATCH_SIZE) {
+        const batch = chunks.slice(start, start + EMBEDDING_BATCH_SIZE);
+        console.error(`Embedding chunks ${start + 1}-${start + batch.length} of ${chunks.length}...`);
+        embeddings.push(...(await embedDocuments(batch.map((chunk) => chunk.content))));
+    }
     console.log(
         JSON.stringify(
             chunks.map((chunk, index) => ({ chunkNumber: index + 1, ...chunk, embedding: embeddings[index] })),

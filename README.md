@@ -182,10 +182,10 @@ response), otherwise `undefined`. Its standard `cause` retains the original exce
 exception, or HTTP error response body. Invalid vector shapes have no underlying exception, and a
 missing production `OLLAMA_BASE_URL` is reported the same way. Messages contain neither submitted text
 nor service response bodies; the module never logs input. Treat `cause` as potentially sensitive if
-you log it. Each attempt is bounded by `EMBEDDING_TIMEOUT_MS` (30 s) through `AbortSignal.timeout`, which
+you log it. Each attempt is bounded by `EMBEDDING_TIMEOUT_MS` (30 s) per input through `AbortSignal.timeout`, which
 covers connection, model loading, inference and response-body reading; the timeout aborts a hung body
-read as well. 30 s is roughly thirty times the measured cold call, and the worst case for one batch
-stays below 91 s (three attempts plus the 250/500 ms backoff). A batch is all-or-nothing: if any vector
+read as well. A full eight-input batch gets 240 s so CPU inference has time to process all inputs;
+a single input still gets 30 s. A batch is all-or-nothing: if any vector
 is missing, has the wrong dimension or contains a non-finite value, the whole call rejects. Transport
 failures, HTTP 429 and 5xx are retried up to `EMBEDDING_MAX_ATTEMPTS` (3) with a 250/500 ms backoff.
 HTTP 4xx, invalid JSON/vectors, missing configuration and timeouts are not retried. Every request sets
@@ -266,8 +266,8 @@ The manual debugging command passed through the shared module.
 
 A pull reuses cached layers (approximately 0.81 seconds for an explicit refresh). The entrypoint only
 pulls when `ollama show` reports the model missing, so a warm start never contacts the registry. These are
-individual observations on the implementation host, not deployment performance guarantees. Each attempt has a fixed 30-second
-timeout and timeouts are not retried. Requests use a 30-minute `keep_alive`, so shorter idle periods do
+individual observations on the implementation host, not deployment performance guarantees. Each attempt has a 30-second
+timeout per input (up to 240 seconds for a batch), and timeouts are not retried. Requests use a 30-minute `keep_alive`, so shorter idle periods do
 not pay the cold load again. Review the timeout and keep-alive on deployment hardware. No latency or
 RAM budget has been established. Service-side 5xx failures were covered by mocked HTTP tests rather
 than induced in the real runtime.
