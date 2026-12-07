@@ -20,9 +20,16 @@ export default defineConfig({
             {
                 extends: true,
                 test: {
+                    name: 'chunking',
+                    include: ['src/server/chunking.test.ts'],
+                },
+            },
+            {
+                extends: true,
+                test: {
                     name: 'database',
                     include: ['src/server/**/*.test.ts'],
-                    exclude: ['src/server/embedding.test.ts'],
+                    exclude: ['src/server/embedding.test.ts', 'src/server/chunking.test.ts'],
                     setupFiles: ['./tests/vitest/setupTestcontainer.ts'],
                 },
             },
