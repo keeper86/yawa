@@ -1,4 +1,4 @@
-import { callLLM } from '../src/server/llm';
+import { promptLLM } from '../src/server/promptLLM';
 
 async function main() {
     const args = process.argv.slice(2);
@@ -8,7 +8,7 @@ async function main() {
         throw new Error('Provide a non-empty question.');
     }
 
-    const response = await callLLM(question || 'Reply with OK.');
+    const response = await promptLLM(question || 'Reply with OK.');
 
     if (!response.trim()) {
         throw new Error('The LLM returned an empty response.');

@@ -1,6 +1,6 @@
 import { ChatOpenAI } from '@langchain/openai';
 
-export async function callLLM(prompt: string): Promise<string> {
+export async function promptLLM(prompt: string): Promise<string> {
     const baseURL = process.env.LLM_BASE_URL?.trim();
     const model = process.env.LLM_MODEL?.trim() || (baseURL ? undefined : 'deepseek-flash');
     const apiKey = baseURL ? process.env.LLM_API_KEY?.trim() : process.env.DEEPSEEK_API_KEY?.trim();

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { AIMessage } from '@langchain/core/messages';
 import { StringOutputParser } from '@langchain/core/output_parsers';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
+import type { ChatPromptValue } from '@langchain/core/prompt_values';
 import { RunnableLambda } from '@langchain/core/runnables';
 
 test('LangChain formats a prompt and returns the response as text', async () => {
@@ -10,7 +11,7 @@ test('LangChain formats a prompt and returns the response as text', async () => 
         ['human', '{message}'],
     ]);
 
-    const fakeModel = RunnableLambda.from((input) => {
+    const fakeModel = RunnableLambda.from((input: ChatPromptValue) => {
         const messages = input.toChatMessages();
 
         expect(messages.map((message) => message.content)).toEqual([
