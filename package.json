@@ -35,7 +35,8 @@
         "generate-keycloak-realm": "set -a && . ./.env && set +a && envsubst < ./keycloak/data/template.json > ./keycloak/data/import/initialRealm.json",
         "embedding:debug": "tsx tools/embedding_debug.ts",
         "embedding:smoke": "tsx tools/embedding_smoke.ts",
-        "chunking:debug": "tsx tools/chunking_debug.ts"
+        "chunking:debug": "tsx tools/chunking_debug.ts",
+        "pdf:debug": "node --import tsx tools/pdf_debug.ts"
     },
     "dependencies": {
         "@langchain/core": "^1.4.2",
@@ -67,7 +68,7 @@
         "dotenv": "^17.2.2",
         "dotenv-expand": "^12.0.3",
         "embla-carousel-react": "^8.6.0",
-        "knex": "^3.1.0",
+        "knex": "^3.3.0",
         "knex-types": "^0.5.0",
         "lucide-react": "^0.544.0",
         "next": "^16.4.0",
