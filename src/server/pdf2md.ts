@@ -1,8 +1,4 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { Page, Rect } from 'mupdf';
-import type { Worker } from 'tesseract.js';
+import z from 'zod';
 
 export interface PdfMarkdownPage {
     /** One-based physical page position, including blank pages. */
@@ -20,93 +16,85 @@ export class PdfConversionError extends Error {
     }
 }
 
-const OCR_DPI = 300;
-const SCAN_COVERAGE = 0.5;
-const SPARSE_TEXT_LENGTH = 200;
+const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
-function area([x0, y0, x1, y1]: Rect): number {
-    return Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
-}
+const conversionResult = z.discriminatedUnion('success', [
+    z.object({ success: z.literal(false), error: z.string() }),
+    z.object({
+        success: z.literal(true),
+        format: z.literal('markdown'),
+        output: z.string(),
+        images: z.record(z.string(), z.string()),
+        metadata: z.object({
+            page_stats: z.array(z.object({ page_id: z.number().int().nonnegative() })).min(1),
+        }),
+    }),
+]);
 
-function needsOcr(page: Page): boolean {
-    const text = page.toStructuredText('preserve-images');
+function resolveEndpoint(): URL {
+    const configured = process.env.MARKER_BASE_URL;
+    if (!configured && process.env.NODE_ENV === 'production') {
+        throw new PdfConversionError('MARKER_BASE_URL is not configured.');
+    }
+
     try {
-        const nativeLength = text.asText().replace(/\s/g, '').length;
-        const bounds = page.getBounds();
-        const pageArea = area(bounds);
-        let largestImageArea = 0;
-        text.walk({
-            onImageBlock(bbox, _transform, image) {
-                try {
-                    // Clip to the page: images can extend beyond its visible bounds.
-                    largestImageArea = Math.max(
-                        largestImageArea,
-                        area([
-                            Math.max(bounds[0], bbox[0]),
-                            Math.max(bounds[1], bbox[1]),
-                            Math.min(bounds[2], bbox[2]),
-                            Math.min(bounds[3], bbox[3]),
-                        ]),
-                    );
-                } finally {
-                    image.destroy();
-                }
-            },
-        });
-        return (
-            largestImageArea > 0 &&
-            (nativeLength === 0 || (nativeLength < SPARSE_TEXT_LENGTH && largestImageArea >= pageArea * SCAN_COVERAGE))
-        );
-    } finally {
-        text.destroy();
+        const endpoint = new URL('/marker/upload', configured || 'http://127.0.0.1:8001');
+        if (endpoint.protocol !== 'http:' && endpoint.protocol !== 'https:') {
+            throw new Error('Expected an HTTP or HTTPS URL.');
+        }
+        return endpoint;
+    } catch (cause) {
+        throw new PdfConversionError('MARKER_BASE_URL is invalid.', cause);
     }
 }
 
-async function createOcrWorker(): Promise<Worker> {
-    const { createWorker, OEM, PSM } = await import('tesseract.js');
-    // Use Node's resolver directly: bundlers otherwise rewrite createRequire/resolve calls.
-    const runtimeRequire = process.getBuiltinModule('module').createRequire(join(process.cwd(), 'package.json'));
-    const languagePath = await mkdtemp(join(tmpdir(), 'yawa-ocr-'));
-    let worker: Worker | undefined;
-    try {
-        // Tesseract needs both models in one directory; its Lang[] byte API is broken in v7.
-        await Promise.all(
-            ['deu', 'eng'].map((language) =>
-                copyFile(
-                    runtimeRequire.resolve(`@tesseract.js-data/${language}/4.0.0_best_int/${language}.traineddata.gz`),
-                    join(languagePath, `${language}.traineddata.gz`),
-                ),
-            ),
-        );
-        worker = await createWorker(['deu', 'eng'], OEM.LSTM_ONLY, {
-            langPath: languagePath,
-            cacheMethod: 'none',
-            // Recognition errors already reject their promise; the default handler also throws globally.
-            errorHandler: () => {},
-        });
-        await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, user_defined_dpi: String(OCR_DPI) });
-        return worker;
-    } catch (error) {
-        await worker?.terminate();
-        throw error;
-    } finally {
-        // Models are now in the worker's memory. Nothing is cached in the app directory.
-        await rm(languagePath, { recursive: true, force: true });
+function resolveTimeout(): number {
+    const configured = process.env.MARKER_TIMEOUT_MS;
+    const timeout = configured === undefined ? DEFAULT_TIMEOUT_MS : Number(configured);
+    // AbortSignal.timeout accepts unsigned 32-bit millisecond values.
+    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 4_294_967_295) {
+        throw new PdfConversionError('MARKER_TIMEOUT_MS must be an integer between 1 and 4294967295.');
     }
+    return timeout;
 }
 
-function ocrMarkdown(text: string): string {
-    // OCR is plain text: preserve literal punctuation rather than accidentally creating Markdown/HTML.
-    return text
-        .replace(/\r\n?/g, '\n')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/([\\`*_[\]{}()#+.!|~-])/g, '\\$1')
-        .trim();
+function resolveMode(): string {
+    const mode = process.env.MARKER_MODE ?? 'fast';
+    if (!['fast', 'balanced', 'vllm'].includes(mode)) {
+        throw new PdfConversionError('MARKER_MODE must be fast, balanced, or vllm.');
+    }
+    return mode;
 }
 
-/** Extract native Markdown and fall back to German/English OCR on scanned pages. Node.js only. */
+function parsePages(output: string, pageIds: number[], imageNames: Set<string>): PdfMarkdownPage[] {
+    const markdown = output.replace(/\r\n?/g, '\n');
+    // Marker 2.2.1 prefixes every page with a zero-based ID and 48 hyphens.
+    const markers = [...markdown.matchAll(/^\{(\d+)\}-{48}[\t ]*(?=\n|$)/gm)];
+    if (
+        markers.length !== pageIds.length ||
+        markdown.slice(0, markers[0]?.index).trim() ||
+        markers.some((marker, index) => pageIds[index] !== index || Number(marker[1]) !== index)
+    ) {
+        throw new PdfConversionError('Marker service returned missing, duplicate, or out-of-order page markers.');
+    }
+
+    return markers.map((marker, index) => ({
+        pageNumber: index + 1,
+        markdown: markdown
+            .slice(marker.index! + marker[0].length, markers[index + 1]?.index)
+            // Drop links to the image assets returned by Marker; captions remain text.
+            .replace(/!\[\]\(([^)\n]+)\)/g, (image: string, filename: string) =>
+                imageNames.has(filename) ? '' : image,
+            )
+            .trim(),
+    }));
+}
+
+/**
+ * Convert PDF bytes through Marker's built-in server (2.2.1 API). Node.js only.
+ * Request paginated Markdown and validate its boundaries against page metadata.
+ * Keep blank pages, tables, and LaTeX; discard extracted image assets and links.
+ */
 export async function pdfToMarkdownPages(pdf: Uint8Array): Promise<PdfMarkdownPage[]> {
     if (!(pdf instanceof Uint8Array)) {
         throw new TypeError('PDF input must be a Uint8Array or Buffer.');
@@ -115,68 +103,53 @@ export async function pdfToMarkdownPages(pdf: Uint8Array): Promise<PdfMarkdownPa
         throw new PdfConversionError('PDF input is empty.');
     }
 
-    const [mupdf, { toMarkdownPages }] = await Promise.all([import('mupdf'), import('@nalinor/mupdf4llm')]);
-    let document: InstanceType<typeof mupdf.Document> | undefined;
-    let worker: Worker | undefined;
+    const endpoint = resolveEndpoint();
+    const timeout = resolveTimeout();
+    const mode = resolveMode();
+    const body = new FormData();
+    // Marker creates a unique temporary path independently of the supplied filename.
+    body.append('file', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), 'document.pdf');
+    body.append('paginate_output', 'true');
+    body.append('output_format', 'markdown');
+    body.append('mode', mode);
+    body.append('ocr_backend', 'indra');
+    body.append('use_llm', 'false');
+    const signal = AbortSignal.timeout(timeout);
+
     try {
-        document = mupdf.Document.openDocument(pdf, 'application/pdf');
-        if (!document.isPDF()) {
-            throw new PdfConversionError('Input is not a PDF document.');
-        }
-        if (document.needsPassword()) {
-            throw new PdfConversionError('Password-protected PDFs are not supported.');
+        const response = await fetch(endpoint, { method: 'POST', body, signal });
+        if (!response.ok) {
+            throw new PdfConversionError(`Marker service rejected PDF conversion (HTTP ${response.status}).`);
         }
 
-        const chunks = await toMarkdownPages(pdf, {
-            writeImages: false,
-            embedImages: false,
-            // Disable the library's optional RapidOCR table engine; Tesseract handles scanned pages below.
-            textSource: 'pdf',
-        });
-        if (chunks.length !== document.countPages()) {
-            throw new PdfConversionError('PDF extraction returned an unexpected number of pages.');
+        let result: unknown;
+        try {
+            result = await response.json();
+        } catch (cause) {
+            throw new PdfConversionError('Marker service returned invalid JSON.', cause);
         }
 
-        const pages: PdfMarkdownPage[] = [];
-        for (let index = 0; index < chunks.length; index++) {
-            let page: Page | undefined;
-            try {
-                page = document.loadPage(index);
-                let markdown = chunks[index].text.trim();
-                if (needsOcr(page)) {
-                    worker ??= await createOcrWorker();
-                    const pixmap = page.toPixmap(
-                        mupdf.Matrix.scale(OCR_DPI / 72, OCR_DPI / 72),
-                        mupdf.ColorSpace.DeviceRGB,
-                        false,
-                    );
-                    let png: Uint8Array;
-                    try {
-                        png = pixmap.asPNG();
-                    } finally {
-                        pixmap.destroy();
-                    }
-                    const { data } = await worker.recognize(Buffer.from(png));
-                    markdown = ocrMarkdown(data.text);
-                }
-                pages.push({ pageNumber: index + 1, markdown });
-            } catch (cause) {
-                throw new PdfConversionError(`PDF conversion failed on page ${index + 1}.`, cause);
-            } finally {
-                page?.destroy();
-            }
+        const parsed = conversionResult.safeParse(result);
+        if (!parsed.success) {
+            throw new PdfConversionError('Marker service returned an invalid conversion result.', parsed.error);
         }
-        return pages;
+        // Marker reports conversion failures in JSON, including with HTTP 200.
+        if (!parsed.data.success) {
+            throw new PdfConversionError('Marker could not convert the PDF.', parsed.data.error);
+        }
+        const { output, metadata, images } = parsed.data;
+        return parsePages(
+            output,
+            metadata.page_stats.map((page) => page.page_id),
+            new Set(Object.keys(images)),
+        );
     } catch (cause) {
+        if (signal.aborted) {
+            throw new PdfConversionError(`PDF conversion timed out after ${timeout} ms.`, cause);
+        }
         if (cause instanceof PdfConversionError) {
             throw cause;
         }
-        throw new PdfConversionError('PDF conversion failed.', cause);
-    } finally {
-        try {
-            await worker?.terminate();
-        } finally {
-            document?.destroy();
-        }
+        throw new PdfConversionError('Could not complete PDF conversion through the Marker service.', cause);
     }
 }

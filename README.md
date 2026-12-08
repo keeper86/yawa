@@ -126,46 +126,29 @@ const pages = await pdfToMarkdownPages(await readFile('/path/document.pdf'));
 ```
 
 The function accepts a `Uint8Array` or `Buffer` and returns one entry per physical PDF page,
-in order, numbered from 1. Blank pages remain empty entries. It uses `@nalinor/mupdf4llm`
-for native text, headings, lists, and Markdown tables; this version has no HTML table output.
-Images and their references are omitted, while native captions remain text.
+in order, numbered from 1, including blank pages. It calls Marker's built-in server for OCR,
+tables, and LaTeX formulas. Image assets and their links are dropped; captions remain.
+Conversion failures throw `PdfConversionError`.
+Compose enables inline-math recognition with CPU Fast mode and the Indra ONNX backend;
+Surya model-server auto-start is disabled.
 
-Image-only pages use Tesseract OCR with both German and English models. A page with fewer
-than 200 non-whitespace native characters also uses OCR when a raster image covers at least
-half the page, so a selectable footer does not hide a scanned body. OCR replaces that page's
-native extraction, preserves readable text and escapes Markdown/HTML punctuation. Scanned
-tables are plain text; exact layout, complex scans, and scanned inserts within otherwise
-native-text pages are not guaranteed.
+Compose runs the prebuilt `georgelpreput/marker:v2.2.1-cpu` image. Models download as needed
+and persist in `marker_cache`; the first conversion can take longer. Example env files define
+`MARKER_BASE_URL` (localhost in development, `http://marker:8001` in Compose), `MARKER_MODE`
+(`fast`), and `MARKER_TIMEOUT_MS` (`600000`). Conversion needs no database, Ollama, or API key.
 
-The German and English models are installed as npm dependencies. No database, Ollama,
-credentials, or runtime downloads are needed. One OCR worker is reused within a conversion
-and terminated afterward. Models are copied into a temporary directory for worker startup,
-then removed; the deployed app needs a writable system temporary directory, with no cache
-writes in the app directory. The Next.js configuration keeps the worker, WASM, and language
-assets in standalone builds for future backend callers. Edge runtime is unsupported.
-
-Conversion errors throw `PdfConversionError`, with the underlying error in `cause` and a
-page number when the failure occurs during page inspection/OCR. Password-protected PDFs are
-unsupported. Failures reject the whole conversion; there is no partial success result or
-application-level page limit. Memory and processing time still depend on the input.
-
-Local testing:
+Local conversion:
 
 ```sh
+docker compose -f docker-compose.development.yaml up -d --wait --wait-timeout 900 marker
 npm run pdf:debug -- "/path/document.pdf"
 npm run pdf:debug -- "/path/document.pdf" --out "/path/document.md"
-npm run pdf:smoke
 ```
 
-The debug utility combines the pages into readable Markdown with `## Page N` headings and
-horizontal separators, then prints it or saves it with `--out`. It refuses to overwrite an
+The debug utility reads `.env` and combines pages with `--- Page N ---` markers for the
+chunker, then prints the Markdown or saves it with `--out`. It refuses to overwrite an
 existing file. For Markdown-only stdout, use `npm run --silent pdf:debug -- "/path/document.pdf"`.
 The backend function continues to return separate page entries.
-The smoke command runs real extraction and OCR on committed synthetic PDFs, including a
-table, an illustration, German/English scans, a native footer over a scan, and a blank page.
-It also checks corrupt and empty inputs. CI runs it without starting application services.
-The fixture generator lives at `tests/fixtures/pdf/generate.py` and requires ReportLab,
-Pillow, and an Arial-compatible TrueType font (set `PDF_FIXTURE_FONT` on Linux).
 
 ## Text embeddings
 

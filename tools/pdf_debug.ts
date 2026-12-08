@@ -1,12 +1,15 @@
+import dotenv from 'dotenv';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pdfToMarkdownPages } from '../src/server/pdf2md';
+
+dotenv.config({ override: false, quiet: true });
 
 const usage = `Usage:
   npm run pdf:debug -- "/path/document.pdf"
   npm run pdf:debug -- "/path/document.pdf" --out "/path/document.md"
 
-Prints readable Markdown with page headings and separators. --out saves it to a file.
+Prints Markdown with --- Page N --- markers. --out saves it to a file.
 Use -- before a PDF path that starts with --.`;
 
 async function main(): Promise<void> {
@@ -42,8 +45,8 @@ async function main(): Promise<void> {
     }
     const pages = await pdfToMarkdownPages(await readFile(input));
     const markdown = `${pages
-        .map(({ pageNumber, markdown }) => `## Page ${pageNumber}\n\n${markdown}`.trimEnd())
-        .join('\n\n---\n\n')}\n`;
+        .map(({ pageNumber, markdown }) => `--- Page ${pageNumber} ---\n\n${markdown}`.trimEnd())
+        .join('\n\n')}\n`;
     if (output) {
         await writeFile(output, markdown, { flag: 'wx' });
         console.error(`Saved ${pages.length} pages to ${output}.`);
