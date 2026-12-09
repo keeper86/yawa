@@ -244,6 +244,7 @@ describe('embedTexts', () => {
     });
 
     it('splits input into batches and returns every vector in order', async () => {
+        const timeout = vi.spyOn(AbortSignal, 'timeout');
         const texts = Array.from({ length: EMBEDDING_BATCH_SIZE * 2 + 1 }, (_, index) => `text ${index}`);
         const request = vi.fn();
         for (const size of [EMBEDDING_BATCH_SIZE, EMBEDDING_BATCH_SIZE, 1]) {
@@ -261,6 +262,11 @@ describe('embedTexts', () => {
             texts.slice(0, EMBEDDING_BATCH_SIZE),
             texts.slice(EMBEDDING_BATCH_SIZE, EMBEDDING_BATCH_SIZE * 2),
             texts.slice(EMBEDDING_BATCH_SIZE * 2),
+        ]);
+        expect(timeout.mock.calls.map(([milliseconds]) => milliseconds)).toEqual([
+            EMBEDDING_TIMEOUT_MS * EMBEDDING_BATCH_SIZE,
+            EMBEDDING_TIMEOUT_MS * EMBEDDING_BATCH_SIZE,
+            EMBEDDING_TIMEOUT_MS,
         ]);
     });
 
@@ -295,8 +301,8 @@ describe('embedTexts', () => {
         await expect(embedTexts(['first', 'second'])).rejects.toBeInstanceOf(EmbeddingError);
     });
 
-    it('bounds a batch request with the same timeout', async () => {
-        stubTimeout();
+    it('bounds a batch request with a timeout proportional to its input count', async () => {
+        const timeout = stubTimeout();
         vi.stubGlobal('fetch', hangingFetch('connection'));
 
         await expect(embedTexts(['first', 'second'])).rejects.toMatchObject({
@@ -306,6 +312,7 @@ describe('embedTexts', () => {
             cause: expect.objectContaining({ name: 'TimeoutError' }),
         });
         expect(fetch).toHaveBeenCalledTimes(1);
+        expect(timeout).toHaveBeenCalledWith(EMBEDDING_TIMEOUT_MS * 2);
     });
 });
 

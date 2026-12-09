@@ -2,6 +2,7 @@
 // Do not touch them, or risk, your modifications being lost.
 
 export enum Table {
+    Chunks = 'chunks',
     Documents = 'documents',
     KnexMigrations = 'knex_migrations',
     KnexMigrationsLock = 'knex_migrations_lock',
@@ -12,6 +13,7 @@ export enum Table {
 }
 
 export type Tables = {
+    chunks: Chunks;
     documents: Documents;
     knex_migrations: KnexMigrations;
     knex_migrations_lock: KnexMigrationsLock;
@@ -19,6 +21,15 @@ export type Tables = {
     personal_access_tokens: PersonalAccessTokens;
     personal_access_tokens_logs: PersonalAccessTokensLogs;
     user_data: UserData;
+};
+
+export type Chunks = {
+    id: string;
+    document_id: string;
+    chunk_number: number;
+    content: string;
+    pages: number[];
+    embedding: number[];
 };
 
 export type Documents = {
