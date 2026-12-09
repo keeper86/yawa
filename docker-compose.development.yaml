@@ -1,4 +1,34 @@
 services:
+    marker:
+        image: georgelpreput/marker:v2.2.1-cpu@sha256:033c521ed7e145a1a6bb573c4c01d9a1e60f35d6c63af9ebced18e86f1f17544
+        restart: unless-stopped
+        environment:
+            TORCH_DEVICE: cpu
+            SURYA_INFERENCE_AUTOSTART: 'false'
+        # The 2.2.1 upload API omits ocr_inline_math; enable the processor default.
+        command:
+            - python
+            - -c
+            - |
+                from marker.processors.equation import EquationProcessor
+                from marker.scripts.server import server_cli
+                EquationProcessor.ocr_inline_math = True
+                server_cli()
+            - --host
+            - 0.0.0.0
+            - --port
+            - '8001'
+        volumes:
+            - marker_cache:/home/app/.cache
+        ports:
+            - '127.0.0.1:8001:8001'
+        healthcheck:
+            test: ['CMD', 'curl', '-fs', '-o', '/dev/null', 'http://127.0.0.1:8001/openapi.json']
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 15m
+
     ollama:
         image: ollama/ollama:0.11.10
         restart: unless-stopped
@@ -74,3 +104,4 @@ services:
 
 volumes:
     ollama_data:
+    marker_cache:

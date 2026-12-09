@@ -113,6 +113,43 @@ This project uses strict TypeScript for all application and API code:
 - `src/i18n` — next-intl configuration, catalogs and helpers.
 - `src/lib` — framework-agnostic helpers (routing, charts, timeline, utils).
 
+## PDF to Markdown
+
+Backend callers can use the converter directly in the Node.js runtime:
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { pdfToMarkdownPages } from '@/server/pdf2md';
+
+const pages = await pdfToMarkdownPages(await readFile('/path/document.pdf'));
+// [{ pageNumber: 1, markdown: '# Heading\n...' }, ...]
+```
+
+The function accepts a `Uint8Array` or `Buffer` and returns one entry per physical PDF page,
+in order, numbered from 1, including blank pages. It calls Marker's built-in server for OCR,
+tables, and LaTeX formulas. Image assets and their links are dropped; captions remain.
+Conversion failures throw `PdfConversionError`.
+Compose enables inline-math recognition with CPU Fast mode and the Indra ONNX backend;
+Surya model-server auto-start is disabled.
+
+Compose runs the prebuilt `georgelpreput/marker:v2.2.1-cpu` image. Models download as needed
+and persist in `marker_cache`; the first conversion can take longer. Example env files define
+`MARKER_BASE_URL` (localhost in development, `http://marker:8001` in Compose), `MARKER_MODE`
+(`fast`), and `MARKER_TIMEOUT_MS` (`600000`). Conversion needs no database, Ollama, or API key.
+
+Local conversion:
+
+```sh
+docker compose -f docker-compose.development.yaml up -d --wait --wait-timeout 900 marker
+npm run pdf:debug -- "/path/document.pdf"
+npm run pdf:debug -- "/path/document.pdf" --out "/path/document.md"
+```
+
+The debug utility reads `.env` and combines pages with `--- Page N ---` markers for the
+chunker, then prints the Markdown or saves it with `--out`. It refuses to overwrite an
+existing file. For Markdown-only stdout, use `npm run --silent pdf:debug -- "/path/document.pdf"`.
+The backend function continues to return separate page entries.
+
 ## Text embeddings
 
 Backend callers import the shared module directly; importing it requires no database, authentication,
