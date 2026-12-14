@@ -129,8 +129,9 @@ The function accepts a `Uint8Array` or `Buffer` and returns one entry per physic
 in order, numbered from 1, including blank pages. It calls Marker's built-in server for OCR,
 tables, and LaTeX formulas. Image assets and their links are dropped; captions remain.
 Conversion failures throw `PdfConversionError`.
-Compose enables inline-math recognition with CPU Fast mode and the Indra ONNX backend;
-Surya model-server auto-start is disabled.
+Compose runs CPU Fast mode with the Indra ONNX backend, enables inline-math recognition, and
+patches Marker 2.2.1 so that pages without any detected text keep their page marker. Surya
+model-server auto-start is disabled.
 
 Compose runs the prebuilt `georgelpreput/marker:v2.2.1-cpu` image. Models download as needed
 and persist in `marker_cache`; the first conversion can take longer. Example env files define
