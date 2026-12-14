@@ -1,4 +1,43 @@
 services:
+    marker:
+        image: georgelpreput/marker:v2.2.1-cpu@sha256:3daa6359d55b939ac0c26c28d1a3c8ea0c8ca42d6106f70c3f57f73252ed4dbb
+        restart: unless-stopped
+        environment:
+            TORCH_DEVICE: cpu
+            SURYA_INFERENCE_AUTOSTART: 'false'
+        command:
+            - python
+            - -c
+            - |
+                from marker.builders.ocr import OcrBuilder
+                from marker.processors.equation import EquationProcessor
+                from marker.scripts.server import server_cli
+
+                EquationProcessor.ocr_inline_math = True
+                convert = OcrBuilder.convert_pdf_with_indra
+
+                def convert_keeping_blank_pages(self, document, provider):
+                    convert(self, document, provider)
+                    for page in document.pages:
+                        page.children = page.children or []
+
+                OcrBuilder.convert_pdf_with_indra = convert_keeping_blank_pages
+                server_cli()
+            - --host
+            - 0.0.0.0
+            - --port
+            - '8001'
+        volumes:
+            - marker_cache:/home/app/.cache
+        ports:
+            - '127.0.0.1:8001:8001'
+        healthcheck:
+            test: ['CMD', 'curl', '-fs', '-o', '/dev/null', 'http://127.0.0.1:8001/openapi.json']
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 15m
+
     ollama:
         image: ollama/ollama:0.11.10
         restart: unless-stopped
@@ -74,3 +113,4 @@ services:
 
 volumes:
     ollama_data:
+    marker_cache:
