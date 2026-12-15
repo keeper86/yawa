@@ -10,6 +10,7 @@ type IndexDocumentInput = {
     documentId: string;
     markdown: string;
     bodySize?: number;
+    pageCount?: number;
 };
 
 /** Chunk and embed an owned document, then atomically replace its stored index. */
@@ -18,6 +19,7 @@ export const indexDocument = async ({
     documentId,
     markdown,
     bodySize,
+    pageCount,
 }: IndexDocumentInput): Promise<Chunks[]> => {
     const chunks = await chunkMarkdown(markdown, bodySize);
     const documentRef = { id: documentId, user_id: userId };
@@ -35,6 +37,12 @@ export const indexDocument = async ({
             throw domainError('NOT_FOUND', 'documentNotFound', 'Document not found');
         }
 
+        await trx('documents')
+            .where(documentRef)
+            .update({
+                status: chunks.length ? 'ready' : 'empty',
+                page_count: pageCount,
+            });
         await trx('chunks').where({ document_id: documentId }).delete();
 
         if (chunks.length > 0) {

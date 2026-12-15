@@ -1,23 +1,21 @@
 import { ChatOpenAI } from '@langchain/openai';
 
+const DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
+
 export async function promptLLM(prompt: string): Promise<string> {
     const baseURL = process.env.LLM_BASE_URL?.trim();
-    const model = process.env.LLM_MODEL?.trim() || (baseURL ? undefined : 'deepseek-flash');
-    const apiKey = baseURL ? process.env.LLM_API_KEY?.trim() : process.env.DEEPSEEK_API_KEY?.trim();
+    const model = process.env.LLM_MODEL?.trim();
+    const apiKey = process.env.LLM_API_KEY?.trim();
 
-    if (!apiKey || !model) {
-        throw new Error(
-            baseURL
-                ? 'Set LLM_API_KEY and LLM_MODEL when using LLM_BASE_URL.'
-                : 'Set DEEPSEEK_API_KEY to use the default LLM provider.',
-        );
+    if (!baseURL || !model || !apiKey) {
+        throw new Error('Set LLM_BASE_URL, LLM_API_KEY and LLM_MODEL.');
     }
 
     const client = new ChatOpenAI({
         apiKey,
-        configuration: { baseURL: baseURL || 'https://api.deepseek.com' },
+        configuration: { baseURL },
         model,
-        modelKwargs: baseURL ? undefined : { thinking: { type: 'disabled' } },
+        modelKwargs: baseURL === DEEPSEEK_BASE_URL ? { thinking: { type: 'disabled' } } : undefined,
         maxRetries: 2,
         timeout: 30_000,
     });

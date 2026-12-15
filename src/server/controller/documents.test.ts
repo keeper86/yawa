@@ -1,6 +1,8 @@
 import { getCaller, getDb, testUsers } from 'tests/vitest/setupTestcontainer';
 import { createHash, randomUUID } from 'crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/server', () => ({ after: vi.fn() }));
 
 type DocumentBlobLoader = typeof import('@/server/storage/documentBlobs').load;
 

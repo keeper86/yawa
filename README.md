@@ -76,11 +76,11 @@ npm run db:types:update     # regenerate src/types/db_schemas.ts
 ### Run
 
 ```sh
-npm run infra:up   # db + keycloak + ollama, waits for the embedding model
+npm run infra:up   # db + keycloak + ollama + marker, waits for the embedding model
 npm run dev        # app on http://localhost:3000
 ```
 
-`npm run infra:up` starts the database, Keycloak and Ollama and waits for the embedding model;
+`npm run infra:up` starts the database, Keycloak, Ollama and Marker and waits for the embedding model;
 `npm run infra:down` stops them.
 
 ## Testing
@@ -112,6 +112,27 @@ This project uses strict TypeScript for all application and API code:
 - `src/hooks` — reusable client hooks.
 - `src/i18n` — next-intl configuration, catalogs and helpers.
 - `src/lib` — framework-agnostic helpers (routing, charts, timeline, utils).
+
+## Chat and LLM
+
+Uploaded PDFs are converted and indexed automatically. The `/chat` page retrieves the closest chunks
+from the signed-in user's indexed documents and sends them to the configured language model as context.
+
+`src/server/promptLLM.ts` talks to an OpenAI-compatible chat completions endpoint. Configure it in `.env`:
+
+- `LLM_BASE_URL` — API base URL, for example `https://api.deepseek.com`
+- `LLM_API_KEY` — provider API key
+- `LLM_MODEL` — model name, for example `deepseek-flash`
+
+All three are required. The example env files use DeepSeek; when `LLM_BASE_URL` is
+`https://api.deepseek.com`, requests disable thinking mode. The smoke test sends one prompt through the
+configured provider:
+
+```sh
+npm run test:smoke:deepseek
+```
+
+The example env files list the remaining settings (database, Keycloak, Ollama, Marker, PATs and limits).
 
 ## PDF to Markdown
 

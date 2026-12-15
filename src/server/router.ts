@@ -1,4 +1,11 @@
-import { deleteAllDocuments, deleteDocument, listDocuments, uploadDocument } from './controller/documents';
+import { send } from './controller/chat';
+import {
+    retryIndexing,
+    deleteAllDocuments,
+    deleteDocument,
+    listDocuments,
+    uploadDocument,
+} from './controller/documents';
 import { health } from './controller/health';
 import { logs } from './controller/logs';
 import {
@@ -39,6 +46,8 @@ const protectedAppRouter = trpcRoot.router({
     listPATs: listPATs(),
     revokePAT: revokePAT(),
     deletePAT: deletePAT(),
+    chat: trpcRoot.router({ send: send() }),
+    retryIndexing: retryIndexing(),
     uploadDocument: uploadDocument(),
     listDocuments: listDocuments(),
     deleteDocument: deleteDocument(),

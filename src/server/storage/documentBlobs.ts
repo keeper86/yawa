@@ -2,7 +2,7 @@ import type { Documents } from '@/types/db_schemas';
 import { createHash } from 'crypto';
 import { db } from '../db';
 
-export const DOCUMENT_METADATA_COLUMNS = ['id', 'filename', 'byte_size', 'page_count', 'created_at'] as const;
+export const DOCUMENT_METADATA_COLUMNS = ['id', 'filename', 'byte_size', 'page_count', 'status', 'created_at'] as const;
 
 export type DocumentMetadata = Pick<Documents, (typeof DOCUMENT_METADATA_COLUMNS)[number]>;
 

@@ -5,6 +5,7 @@ type RetrieveChunksInput = {
     userId: string;
     query: string;
     topK: number;
+    rewriteQuery?: (query: string) => Promise<string>;
 };
 
 export type RetrievedChunk = {
@@ -17,7 +18,12 @@ export type RetrievedChunk = {
 };
 
 /** Search indexed uploads. Callers must supply the user ID from authenticated context. */
-export async function getBestKChunks({ userId, query, topK }: RetrieveChunksInput): Promise<RetrievedChunk[]> {
+export async function getBestKChunks({
+    userId,
+    query,
+    topK,
+    rewriteQuery,
+}: RetrieveChunksInput): Promise<RetrievedChunk[]> {
     if (!Number.isSafeInteger(topK) || topK < 0) {
         throw new RangeError('topK must be a non-negative safe integer.');
     }
@@ -27,7 +33,16 @@ export async function getBestKChunks({ userId, query, topK }: RetrieveChunksInpu
         return [];
     }
 
-    const embedding = await embedQuery(text);
+    const indexedChunk = await db('documents as d')
+        .join('chunks as c', 'c.document_id', 'd.id')
+        .where('d.user_id', userId)
+        .first('c.id');
+    if (!indexedChunk) {
+        return [];
+    }
+
+    const searchQuery = rewriteQuery ? (await rewriteQuery(text)).trim() || text : text;
+    const embedding = await embedQuery(searchQuery);
     const queryNorm = Math.hypot(...embedding);
     if (queryNorm === 0) {
         throw new EmbeddingError('Query embedding cannot be a zero vector.');

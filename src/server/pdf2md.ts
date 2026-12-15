@@ -6,6 +6,13 @@ export interface PdfMarkdownPage {
     markdown: string;
 }
 
+export function serializePages(pages: PdfMarkdownPage[]): string {
+    return (
+        pages.map(({ pageNumber, markdown }) => `--- Page ${pageNumber} ---\n\n${markdown}`.trimEnd()).join('\n\n') +
+        '\n'
+    );
+}
+
 export class PdfConversionError extends Error {
     constructor(
         message: string,
