@@ -19,6 +19,7 @@ declare module "nextjs-routes" {
     | DynamicRoute<"/api/public/[...trpc]", { "trpc": string[] }>
     | StaticRoute<"/api/public/openapi.json">
     | DynamicRoute<"/api/trpc/[trpc]", { "trpc": string }>
+    | StaticRoute<"/chat">
     | StaticRoute<"/imprint">
     | StaticRoute<"/messages">
     | StaticRoute<"/sources">;

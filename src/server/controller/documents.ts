@@ -1,9 +1,12 @@
+import { after } from 'next/server';
+import { pdfToMarkdownPages, serializePages } from '../pdf2md';
+import { indexDocument } from '../storage/documentChunks';
 import z from 'zod';
 import { bytesToBase64Chars } from '@/lib/base64';
 import { db } from '../db';
 import { logger } from '../logger';
 import { domainError } from '../domainError';
-import { DOCUMENT_METADATA_COLUMNS, remove, removeAll, save } from '../storage/documentBlobs';
+import { DOCUMENT_METADATA_COLUMNS, load, remove, removeAll, save } from '../storage/documentBlobs';
 import type { DocumentMetadata } from '../storage/documentBlobs';
 import { getUserIdFromContext, protectedProcedure } from '../trpcRoot';
 
@@ -59,6 +62,7 @@ const documentSummary = z.object({
     id: z.string(),
     filename: z.string(),
     byteSize: z.number(),
+    status: z.string(),
     pageCount: z.number().nullable(),
     createdAt: z.string(),
 });
@@ -68,10 +72,51 @@ const uploadResult = documentSummary.extend({
     duplicate: z.boolean(),
 });
 
+// Track active work locally so interrupted uploads become retryable after a restart.
+const indexing = new Set<string>();
+
+function scheduleIndexing(userId: string, documentId: string) {
+    if (indexing.has(documentId)) {
+        return;
+    }
+    after(async () => {
+        try {
+            const pdf = await load({ userId, documentId });
+            if (!pdf) {
+                return;
+            }
+            const pages = await pdfToMarkdownPages(pdf);
+            await indexDocument({ userId, documentId, markdown: serializePages(pages), pageCount: pages.length });
+        } catch (error) {
+            logger.error({ err: error, documentId }, 'PDF indexing failed');
+            await db('documents')
+                .where({ id: documentId, user_id: userId })
+                .whereIn('status', ['pending', 'failed'])
+                .update({ status: 'failed' });
+        } finally {
+            indexing.delete(documentId);
+        }
+    });
+    indexing.add(documentId);
+}
+
+export const retryIndexing = () =>
+    protectedProcedure.input(z.object({ id: z.uuid() })).mutation(async ({ ctx, input }) => {
+        const userId = getUserIdFromContext(ctx);
+        const document = await db('documents').select('status').where({ id: input.id, user_id: userId }).first();
+        if (!document) {
+            throw domainError('NOT_FOUND', 'documentNotFound', 'Document not found');
+        }
+        if (document.status === 'pending' || document.status === 'failed') {
+            scheduleIndexing(userId, input.id);
+        }
+    });
+
 const toSummary = (row: DocumentMetadata): DocumentSummary => ({
     id: row.id,
     filename: row.filename,
     byteSize: row.byte_size,
+    status: indexing.has(row.id) ? 'indexing' : row.status,
     pageCount: row.page_count,
     createdAt: row.created_at.toISOString(),
 });
@@ -105,6 +150,9 @@ export const uploadDocument = () => {
             const stored = await save({ userId, filename: input.filename, content: buffer });
             if (!stored) {
                 throw domainError('NOT_FOUND', 'documentNotFound', 'Document not found');
+            }
+            if (stored.document.status === 'pending' || stored.document.status === 'failed') {
+                scheduleIndexing(userId, stored.document.id);
             }
             return { ...toSummary(stored.document), duplicate: stored.duplicate };
         });

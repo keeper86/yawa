@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { pdfToMarkdownPages } from '../src/server/pdf2md';
+import { pdfToMarkdownPages, serializePages } from '../src/server/pdf2md';
 
 dotenv.config({ override: false, quiet: true });
 
@@ -44,9 +44,7 @@ async function main(): Promise<void> {
         throw new Error('Output must not overwrite the input PDF.');
     }
     const pages = await pdfToMarkdownPages(await readFile(input));
-    const markdown = `${pages
-        .map(({ pageNumber, markdown }) => `--- Page ${pageNumber} ---\n\n${markdown}`.trimEnd())
-        .join('\n\n')}\n`;
+    const markdown = serializePages(pages);
     if (output) {
         await writeFile(output, markdown, { flag: 'wx' });
         console.error(`Saved ${pages.length} pages to ${output}.`);

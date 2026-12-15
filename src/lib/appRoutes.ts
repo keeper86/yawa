@@ -1,4 +1,4 @@
-import { type LucideIcon, FileText, FileUp, Home, KeyRound, Mail, User } from 'lucide-react';
+import { type LucideIcon, FileText, FileUp, Home, KeyRound, Mail, MessageSquare, User } from 'lucide-react';
 import type { Route } from 'nextjs-routes';
 import type en from '../i18n/messages/en.json';
 
@@ -52,6 +52,12 @@ export const APP_ROUTES = {
         label: 'Messages',
         icon: Mail,
         isSecondaryNav: true,
+    },
+    chat: {
+        path: '/chat',
+        label: 'chat',
+        icon: MessageSquare,
+        isMainNav: true,
     },
     sources: {
         path: '/sources',

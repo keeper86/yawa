@@ -1,6 +1,8 @@
 import { getCaller, getDb, testUsers } from 'tests/vitest/setupTestcontainer';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/server', () => ({ after: vi.fn() }));
 import { EMBEDDING_DIMENSION, embedQuery } from './embedding';
 
 vi.mock('./embedding', async (importOriginal) => ({
@@ -104,6 +106,7 @@ describe('getBestKChunks', () => {
         await uploadPdf(userId, 'pending.pdf');
 
         await expect(getBestKChunks({ userId, query: 'example question', topK: 3 })).resolves.toEqual([]);
+        expect(embedQuery).not.toHaveBeenCalled();
     });
 
     it('skips embedding when there is no query or when zero results are requested', async () => {

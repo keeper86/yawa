@@ -38,6 +38,7 @@
         "Messages": "Nachrichten",
         "Imprint": "Impressum",
         "pat": "PAT-Verwaltung",
+        "chat": "Chat",
         "sources": "Quellen",
         "logoAlt": "Yawa-Logo",
         "brand": "Yawa"
@@ -180,7 +181,24 @@
             "general": "Allgemein"
         }
     },
+    "Chat": {
+        "ask": "Stellen Sie eine Frage",
+        "send": "Senden",
+        "waiting": "Die Antwort wird vorbereitet…",
+        "chunks": "Abgerufene Textabschnitte",
+        "pages": "Seiten {pages}",
+        "error": "Die Frage konnte nicht beantwortet werden. Bitte versuchen Sie es erneut.",
+        "history": "Nur die letzten {count} Fragen und Antworten werden berücksichtigt.",
+        "indexing": "Ihre PDFs sind nach der Indexierung im Chat verfügbar.",
+        "sources": "Quellen anzeigen"
+    },
     "Documents": {
+        "status": "Chat-Status",
+        "ready": "Bereit",
+        "indexing": "Wird indexiert…",
+        "emptyPdf": "Kein lesbarer Text",
+        "indexFailed": "Indexierung fehlgeschlagen",
+        "index": "PDF indexieren",
         "upload": "PDF hochladen",
         "hint": "Laden Sie eine PDF-Datei hoch, um sie in Ihrem Konto zu speichern.",
         "chooseFile": "PDF-Datei auswählen",

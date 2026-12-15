@@ -9,6 +9,8 @@ export function useDocuments() {
     const { data, isLoading } = useQuery({
         ...trpc.listDocuments.queryOptions(),
         enabled: loggedIn,
+        staleTime: 0,
+        refetchInterval: ({ state }) => (state.data?.documents.some((doc) => doc.status === 'indexing') ? 3000 : false),
     });
 
     return { documents: data?.documents ?? [], isLoading };
@@ -20,6 +22,16 @@ export function useUploadDocument() {
 
     return useMutation(
         trpc.uploadDocument.mutationOptions({
+            onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.listDocuments.queryKey() }),
+        }),
+    );
+}
+
+export function useRetryIndexing() {
+    const trpc = useTRPC();
+    const queryClient = useQueryClient();
+    return useMutation(
+        trpc.retryIndexing.mutationOptions({
             onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.listDocuments.queryKey() }),
         }),
     );

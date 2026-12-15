@@ -14,7 +14,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useDeleteAllDocuments, useDeleteDocument, useDocuments, useUploadDocument } from '@/hooks/useDocuments';
+import {
+    useDeleteAllDocuments,
+    useDeleteDocument,
+    useDocuments,
+    useRetryIndexing,
+    useUploadDocument,
+} from '@/hooks/useDocuments';
 import { useErrorMessage } from '@/i18n/errors';
 import { useFormatter, useTranslations } from 'next-intl';
 import { AlertCircle, FileText, Loader2, Trash2, Upload } from 'lucide-react';
@@ -51,6 +57,7 @@ export default function SourcesPage() {
     const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
     const { documents, isLoading } = useDocuments();
+    const retryIndexing = useRetryIndexing();
     const upload = useUploadDocument();
     const deleteDocument = useDeleteDocument();
     const deleteAllDocuments = useDeleteAllDocuments();
@@ -229,6 +236,7 @@ export default function SourcesPage() {
                                     <TableRow>
                                         <TableHead>{t('fileName')}</TableHead>
                                         <TableHead>{t('fileSize')}</TableHead>
+                                        <TableHead>{t('status')}</TableHead>
                                         <TableHead>{t('uploadedAt')}</TableHead>
                                         <TableHead className='text-right'>{t('actions')}</TableHead>
                                     </TableRow>
@@ -240,6 +248,30 @@ export default function SourcesPage() {
                                                 {doc.filename}
                                             </TableCell>
                                             <TableCell>{formatBytes(doc.byteSize)}</TableCell>
+                                            <TableCell>
+                                                {doc.status === 'ready' && t('ready')}
+                                                {doc.status === 'indexing' && t('indexing')}
+                                                {doc.status === 'empty' && t('emptyPdf')}
+                                                {doc.status === 'failed' && t('indexFailed')}
+                                                {(doc.status === 'pending' || doc.status === 'failed') && (
+                                                    <Button
+                                                        variant='link'
+                                                        size='sm'
+                                                        disabled={retryIndexing.isPending}
+                                                        onClick={() =>
+                                                            retryIndexing.mutate(
+                                                                { id: doc.id },
+                                                                {
+                                                                    onError: (error) =>
+                                                                        setClientError(showError(error)),
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        {doc.status === 'failed' ? tc('retry') : t('index')}
+                                                    </Button>
+                                                )}
+                                            </TableCell>
                                             <TableCell>
                                                 {format.dateTime(new Date(doc.createdAt), 'timestamp')}
                                             </TableCell>
